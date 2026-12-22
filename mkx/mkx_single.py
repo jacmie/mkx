@@ -55,7 +55,7 @@ class MKX_Single(MKX_Abstract):
 
         self.timed_keys_manager.update(self.layers_manager, self.keyboard, now)
 
-        if self._should_scan():
+        if self._should_scan(now) or self.periphery_single.needs_scan:
             for event in self._collect_key_events():
                 logical_index, pressed = event
 

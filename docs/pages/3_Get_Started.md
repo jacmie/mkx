@@ -530,6 +530,13 @@ def remapper(keymap):
 ``` {.py}
 # code.py
 
+import supervisor
+
+# Restart code.py after an uncaught exception, so that the keyboard comes back
+# without a manual reload. Configuration errors use halt_on_error(), which
+# does not raise, so they do not cause a reload loop.
+supervisor.set_next_code_file(None, reload_on_error=True)
+
 import board
 import digitalio
 from adafruit_mcp230xx.mcp23017 import MCP23017
@@ -566,11 +573,26 @@ i2c = init_i2c(board.SCL, board.SDA, frequency=400000, status_led=status_led)
 mcp1 = MCP23017(i2c, address=0x20)
 mcp2 = MCP23017(i2c, address=0x21)
 
-# Configures the IOCON register on both chips to enable open-drain (bit ODR = 0x04)
-# This prevents a hardware short-circuit across your shared INT line
-for mcp in (mcp1, mcp2):
-    current_iocon = mcp.io_control
-    mcp.io_control = current_iocon | 0x04
+IOCON_MIRROR = 0x40  # INTA and INTB both show the interrupts of port A and port B
+IOCON_ODR = 0x04  # INT pins are open-drain, so the two chips can share one INT line
+COL_INT_MASK = 0x3F00  # GPB0..GPB5: the column (sense) pins
+
+
+def configure_expanders():
+    """Write all interrupt registers of both chips.
+
+    MKX sets the pin directions and pull-ups. MKX also calls this function
+    again after an I2C error, because a chip reset clears these registers.
+    """
+    for mcp in (mcp1, mcp2):
+        mcp.io_control = IOCON_MIRROR | IOCON_ODR
+        mcp.interrupt_configuration = 0x0000  # Compare with the previous pin value
+        mcp.default_value = 0x0000
+        mcp.interrupt_enable = COL_INT_MASK
+        _ = mcp.gpio  # Clear an interrupt that is active
+
+
+configure_expanders()
 
 col_pins = (
     # Left Side (mcp1) - Columns 0 to 5
@@ -611,6 +633,7 @@ periphery = PeripherySingle(
     row_pins,
     pull=digitalio.Pull.UP,
     diode_orientation=DiodeOrientation.COL2ROW,
+    recover_callback=configure_expanders,
 )
 keyboard.add_periphery_single(periphery)
 
