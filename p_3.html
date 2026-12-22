@@ -564,6 +564,13 @@ $(function(){initNavTree('p_3.html','',''); });
 <div class="line">    <span class="keywordflow">return</span> remapped_keymap</div>
 </div><!-- fragment --><div class="fragment"><div class="line"><span class="comment"># code.py</span></div>
 <div class="line"> </div>
+<div class="line"><span class="keyword">import</span> supervisor</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Restart code.py after an uncaught exception, so that the keyboard comes back</span></div>
+<div class="line"><span class="comment"># without a manual reload. Configuration errors use halt_on_error(), which</span></div>
+<div class="line"><span class="comment"># does not raise, so they do not cause a reload loop.</span></div>
+<div class="line">supervisor.set_next_code_file(<span class="keywordtype">None</span>, reload_on_error=<span class="keyword">True</span>)</div>
+<div class="line"> </div>
 <div class="line"><span class="keyword">import</span> board</div>
 <div class="line"><span class="keyword">import</span> digitalio</div>
 <div class="line"><span class="keyword">from</span> adafruit_mcp230xx.mcp23017 <span class="keyword">import</span> MCP23017</div>
@@ -600,11 +607,26 @@ $(function(){initNavTree('p_3.html','',''); });
 <div class="line">mcp1 = MCP23017(i2c, address=0x20)</div>
 <div class="line">mcp2 = MCP23017(i2c, address=0x21)</div>
 <div class="line"> </div>
-<div class="line"><span class="comment"># Configures the IOCON register on both chips to enable open-drain (bit ODR = 0x04)</span></div>
-<div class="line"><span class="comment"># This prevents a hardware short-circuit across your shared INT line</span></div>
-<div class="line"><span class="keywordflow">for</span> mcp <span class="keywordflow">in</span> (mcp1, mcp2):</div>
-<div class="line">    current_iocon = mcp.io_control</div>
-<div class="line">    mcp.io_control = current_iocon | 0x04</div>
+<div class="line">IOCON_MIRROR = 0x40  <span class="comment"># INTA and INTB both show the interrupts of port A and port B</span></div>
+<div class="line">IOCON_ODR = 0x04  <span class="comment"># INT pins are open-drain, so the two chips can share one INT line</span></div>
+<div class="line">COL_INT_MASK = 0x3F00  <span class="comment"># GPB0..GPB5: the column (sense) pins</span></div>
+<div class="line"> </div>
+<div class="line"> </div>
+<div class="line"><span class="keyword">def </span>configure_expanders():</div>
+<div class="line">    <span class="stringliteral">&quot;&quot;&quot;Write all interrupt registers of both chips.</span></div>
+<div class="line"><span class="stringliteral"></span> </div>
+<div class="line"><span class="stringliteral">    MKX sets the pin directions and pull-ups. MKX also calls this function</span></div>
+<div class="line"><span class="stringliteral">    again after an I2C error, because a chip reset clears these registers.</span></div>
+<div class="line"><span class="stringliteral">    &quot;&quot;&quot;</span></div>
+<div class="line">    <span class="keywordflow">for</span> mcp <span class="keywordflow">in</span> (mcp1, mcp2):</div>
+<div class="line">        mcp.io_control = IOCON_MIRROR | IOCON_ODR</div>
+<div class="line">        mcp.interrupt_configuration = 0x0000  <span class="comment"># Compare with the previous pin value</span></div>
+<div class="line">        mcp.default_value = 0x0000</div>
+<div class="line">        mcp.interrupt_enable = COL_INT_MASK</div>
+<div class="line">        _ = mcp.gpio  <span class="comment"># Clear an interrupt that is active</span></div>
+<div class="line"> </div>
+<div class="line"> </div>
+<div class="line">configure_expanders()</div>
 <div class="line"> </div>
 <div class="line">col_pins = (</div>
 <div class="line">    <span class="comment"># Left Side (mcp1) - Columns 0 to 5</span></div>
@@ -645,6 +667,7 @@ $(function(){initNavTree('p_3.html','',''); });
 <div class="line">    row_pins,</div>
 <div class="line">    pull=digitalio.Pull.UP,</div>
 <div class="line">    diode_orientation=DiodeOrientation.COL2ROW,</div>
+<div class="line">    recover_callback=configure_expanders,</div>
 <div class="line">)</div>
 <div class="line">keyboard.add_periphery_single(periphery)</div>
 <div class="line"> </div>
