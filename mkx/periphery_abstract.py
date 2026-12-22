@@ -16,6 +16,8 @@ class PeripheryAbstract:
         warmup_cycles=100,
         use_rp_pio=True,
         use_keypad_scan=True,
+        recover_callback=None,
+        health_check_ms=1000,
     ):
         self.device_id = device_id or "unknown"
 
@@ -27,7 +29,14 @@ class PeripheryAbstract:
             warmup_cycles=warmup_cycles,
             use_rp_pio=use_rp_pio,
             use_keypad_scan=use_keypad_scan,
+            recover_callback=recover_callback,
+            health_check_ms=health_check_ms,
         )
+
+    @property
+    def needs_scan(self) -> bool:
+        """True while the matrix scanner recovers from an I2C error."""
+        return self.matrix_scanner.needs_scan
 
     def get_key_events(self, use_interrupts=False) -> list[tuple[int, int, bool]]:
         """Returns a list of (col, row, pressed) events"""

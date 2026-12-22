@@ -109,6 +109,16 @@ Since the fastest available backend is always chosen automatically, the physical
 raw, contiguous GPIO pins get the full PIO speed, raw non-contiguous pins still get the fast interrupt-driven keypad scan,  
 while pins routed through an I2C expander always fall back to the slower, polled digitalio scan.
 
+If all matrix pins are MCP230xx expander pins, the digitalio scan reads and writes each chip register once for each row, not once for each pin.
+This decreases the I2C traffic of one scan by about 10 times.
+
+An I2C error does not stop the keyboard. The scanner releases all pressed keys, so that no modifier stays pressed on the host.
+Then it tries again, with a delay that increases from 10 ms to 1 s.
+Before each try, it calls the `recover_callback` of the **Periphery** (if you give one), and then it sets the pin directions and pull-ups again.
+Use `recover_callback` to write the expander registers that MKX does not set, for example IOCON and GPINTEN.
+Each `health_check_ms` (default 1000 ms), the scanner also makes sure that the pin directions are correct. This finds a chip that reset with no I2C error.
+With `use_interrupt()`, MKX scans at least once in each `poll_ms` period (default 1000 ms), so it can find a reset chip that no longer sends interrupts.
+
 @section p_1_5 1.5 Interfaces and Coordinate Mapping
 
 An **Interface** bridges a physical **Periphery** (or touch sensor) to a single, logical keymap address space.  

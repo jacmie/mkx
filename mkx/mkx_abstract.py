@@ -42,17 +42,25 @@ class MKX_Abstract:
         self._ble = None
 
         self._interrupt_pins = []
+        self._interrupt_poll_ms = 1000
+        self._last_scan_ms = 0
 
         self.keyboard = None
 
     def use_ble(self, use_ble: bool):
         self._use_ble = use_ble
 
-    def use_interrupt(self, pin_list):
+    def use_interrupt(self, pin_list, poll_ms=1000):
         """Register one or more active-low interrupt pins (e.g. MCP23017 INTA/INTB wired
         open-drain to a shared MCU pin) used to skip matrix scanning when none are asserted.
         Currently used only in the MKX_Single class.
+
+        poll_ms: scan at least once in this period, also if no interrupt
+        is active. This finds a port expander that reset and lost its
+        interrupt configuration. Use None to scan only on interrupts.
         """
+        self._interrupt_poll_ms = poll_ms
+
         if not isinstance(pin_list, (list, tuple)):
             pin_list = [pin_list]
 
@@ -61,11 +69,23 @@ class MKX_Abstract:
             dio.switch_to_input(pull=digitalio.Pull.UP)
             self._interrupt_pins.append(dio)
 
-    def _should_scan(self) -> bool:
+    def _should_scan(self, now=None) -> bool:
         if not self._interrupt_pins:
             return True
 
-        return any(not pin.value for pin in self._interrupt_pins)
+        if any(not pin.value for pin in self._interrupt_pins):
+            self._last_scan_ms = now or 0
+            return True
+
+        if (
+            now is not None
+            and self._interrupt_poll_ms is not None
+            and now - self._last_scan_ms >= self._interrupt_poll_ms
+        ):
+            self._last_scan_ms = now
+            return True
+
+        return False
 
     def add_interface(self, interface: InterfaceAbstract):
         self.interfaces.append(interface)
